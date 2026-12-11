@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!--
+  Yaşasın Balıklar - uygulama simgesi. Adres sonuna ?boyut=512 yazılır.
+  PNG için: msedge --headless=new --user-data-dir=<geçici klasör> --hide-scrollbars --window-size=512,512 --screenshot=ikonlar/ikon-512.png "file:///.../araclar/ikon-ciz.html?boyut=512"
+-->
+<html>
+<head>
+<meta charset="UTF-8">
+<style>html, body { margin: 0; background: #0a2e38; overflow: hidden; } canvas { display: block; }</style>
+</head>
+<body>
+<script>
+  const boyut = +(new URLSearchParams(location.search).get('boyut') || 512);
+  const c = document.createElement('canvas'); c.width = c.height = boyut; document.body.appendChild(c);
+  const g = c.getContext('2d'); g.scale(boyut / 512, boyut / 512);
+  // gökyüzü + İstanbul silueti
+  const gok = g.createLinearGradient(0, 0, 0, 512); gok.addColorStop(0, '#ffb070'); gok.addColorStop(0.45, '#ff7a6a'); gok.addColorStop(1, '#3a2a5a');
+  g.fillStyle = gok; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#2a1e3a';
+  // cami
+  g.beginPath(); g.arc(150, 250, 70, Math.PI, 0); g.fill(); g.fillRect(70, 248, 160, 80);
+  g.beginPath(); g.arc(80, 268, 28, Math.PI, 0); g.fill(); g.beginPath(); g.arc(222, 268, 28, Math.PI, 0); g.fill();
+  [[50, 130], [252, 130]].forEach(([x, y]) => { g.fillRect(x - 6, y, 12, 200); g.beginPath(); g.moveTo(x - 9, y); g.lineTo(x, y - 34); g.lineTo(x + 9, y); g.fill(); });
+  // kule
+  g.fillRect(380, 170, 48, 160); g.beginPath(); g.moveTo(372, 172); g.lineTo(404, 110); g.lineTo(436, 172); g.fill();
+  g.fillRect(0, 320, 512, 200);
+  // akvaryum
+  const ax = 86, ay = 236, aw = 340, ah = 200;
+  g.fillStyle = 'rgba(200,240,255,0.25)'; g.fillRect(ax, ay, aw, ah);
+  const su = g.createLinearGradient(0, ay + 40, 0, ay + ah); su.addColorStop(0, '#5ad8ff'); su.addColorStop(1, '#1a7ad8');
+  g.fillStyle = su; g.beginPath(); g.moveTo(ax, ay + 52); g.quadraticCurveTo(ax + aw * 0.3, ay + 36, ax + aw * 0.55, ay + 50); g.quadraticCurveTo(ax + aw * 0.8, ay + 62, ax + aw, ay + 44); g.lineTo(ax + aw, ay + ah); g.lineTo(ax, ay + ah); g.fill();
+  g.fillStyle = '#e8d098'; g.fillRect(ax, ay + ah - 22, aw, 22);
+  for (let i = 0; i < 40; i++) { g.fillStyle = ['#f0e0b8', '#c89a6a', '#e86a5a', '#5a8ae8'][i % 4]; g.beginPath(); g.arc(ax + 8 + i * 8.3, ay + ah - 10 + Math.sin(i * 3) * 5, 4, 0, 7); g.fill(); }
+  // bitki
+  g.strokeStyle = '#3ab84a'; g.lineWidth = 9; g.lineCap = 'round';
+  [[ax + 40, 0], [ax + 58, 1], [ax + 300, 2]].forEach(([x, k]) => { g.beginPath(); g.moveTo(x, ay + ah - 18); g.quadraticCurveTo(x + 20 * (k % 2 ? -1 : 1), ay + ah - 80, x, ay + ah - 120 + k * 12); g.stroke(); });
+  // balıklar
+  function balik(x, y, s, renk, yon = 1) {
+    g.save(); g.translate(x, y); g.scale(s * yon, s);
+    g.fillStyle = renk; g.beginPath(); g.ellipse(0, 0, 30, 19, 0, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(-24, 0); g.lineTo(-48, -18); g.lineTo(-48, 18); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(14, -5, 7, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(16, -5, 3.6, 0, 7); g.fill();
+    g.restore();
+  }
+  balik(200, 320, 1.6, '#ff7a1a'); balik(330, 300, 1.2, '#ffd23a', -1); balik(290, 380, 1.0, '#c84aff'); balik(150, 395, 0.9, '#ff4a6a', -1);
+  // kabarcıklar
+  g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3;
+  [[250, 290, 7], [262, 262, 5], [372, 270, 6]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); });
+  // cam kenarı ve çerçeve
+  g.strokeStyle = '#1f4a3a'; g.lineWidth = 12; g.strokeRect(ax, ay, aw, ah);
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(ax + 14, ay + 12, 14, ah - 40);
+  // eller
+  [[ax - 26, 1], [ax + aw + 26, -1]].forEach(([x, s]) => {
+    g.fillStyle = '#f0c8a0'; g.beginPath(); g.ellipse(x, ay + 70, 30, 24, 0, 0, 7); g.fill();
+    g.fillStyle = '#e8553a'; g.fillRect(x - 32 + (s > 0 ? -30 : 30), ay + 52, 34, 40);
+  });
+  // çerçeve
+  g.strokeStyle = '#2ec4c4'; g.lineWidth = 14; g.strokeRect(7, 7, 498, 498);
+</script>
+</body>
+</html>
