@@ -50,6 +50,7 @@
           <li>📱 Telefonda: solda yürüme topu, sağda ⬆ kaldır, ⬇ indir, 📢 pişt. Ekranın boş yerini sürükleyerek kamerayı döndür.</li>
           <li>🎥 Bilgisayarda fareyle sürükle ya da <b>Z / X</b>: kamerayı döndür, tekerlek: yakınlaş / uzaklaş.</li>
           <li><b>M</b>: mikrofon (online). Yakındakileri daha yüksek duyarsın.</li>
+          <li>🏗️ <b>İnşaata Çay modu</b>: dev bir çay tepsisinde 10 bardak çayı zeminden çatıdaki ustalara çıkarın. İskelelerin bazı yerlerinde <b>korkuluk yok</b>, tahtalarda <b>boşluk</b> var: biri kenardan düşerse tepsi de düşer! Her kat sahanlığı bir <b>kayıt</b>tır, düşerseniz oradan devam edersiniz. Rüzgâr uyarısı gelince durun; vinç yüklerine, işçilere ve güvercinlere dikkat. Çay azalırsa <b>🍵 Çaycı</b>nın yanında durun.</li>
         </ul>
       </details>
     </div>
@@ -62,7 +63,9 @@
       <div id="odaBilgi" class="kodKutu">Oda kodu: <b id="lobiKod">-----</b> <button id="kodKopyalaBtn" class="kucuk">Kopyala</button></div>
       <ul id="lobiListe"></ul>
       <div class="satir"><button id="botEkleBtn" class="kucuk">➕ Bot ekle</button></div>
-      <div class="secimBaslik">🗺️ Teslimat yolu</div>
+      <div class="secimBaslik">🎮 Mod</div>
+      <div class="modSekme" id="modSekme"><button data-mod="balik">🐠 Balık Teslimatı</button><button data-mod="insaat">🏗️ İnşaata Çay</button></div>
+      <div class="secimBaslik" id="yolBaslik">🗺️ Teslimat yolu</div>
       <div class="bolumler" id="bolumler"></div>
       <p id="bolumAciklama" class="modAciklama"></p>
       <p id="ayarOzet" class="durum"></p>
@@ -87,8 +90,8 @@
       <button id="cikBtn" title="Oyundan çık">🚪</button>
     </div>
     <div id="gostergeler">
-      <div class="gosterge"><div class="gEtiket">💧 Su</div><div class="cubukDik"><div id="suCubuk"></div></div></div>
-      <div class="gosterge"><div class="gEtiket">🪟 Cam</div><div class="cubukDik"><div id="camCubuk"></div></div></div>
+      <div class="gosterge"><div class="gEtiket" id="suEtiket">💧 Su</div><div class="cubukDik"><div id="suCubuk"></div></div></div>
+      <div class="gosterge" id="camGosterge"><div class="gEtiket">🪟 Cam</div><div class="cubukDik"><div id="camCubuk"></div></div></div>
       <div class="gosterge terazi"><div class="gEtiket">⚖️</div><div id="terazi"><div id="teraziSinir"></div><div id="teraziKabarcik"></div></div></div>
     </div>
     <div id="kaldirKutu"><div class="gEtiket">✋ Elin</div><div id="kaldirCubuk"><div id="kaldirIsaret"></div></div></div>

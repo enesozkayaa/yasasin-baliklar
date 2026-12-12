@@ -5,7 +5,7 @@
 // =============================================================
 
 const Oyun = (() => {
-  const SURUM = 1;   // sw.js ONBELLEK numarasıyla aynı tut
+  const SURUM = 2;   // sw.js ONBELLEK numarasıyla aynı tut
   const $ = id => document.getElementById(id);
   const dokun = matchMedia('(pointer: coarse)').matches;
   if (dokun) document.body.classList.add('dokun');
@@ -14,7 +14,8 @@ const Oyun = (() => {
   const hex = n => '#' + n.toString(16).padStart(6, '0');
   const BOT_ADLARI = ['Çırak Cemil', 'Kalfa Selma', 'Usta Rıza', 'Komi Kerem'];
   const AZAMI = 4;
-  const BOLUM_EM = ['🏪', '⛰️', '⛴️', '🧺', '🏢'];
+  const BOLUM_EM = ['🏪', '⛰️', '⛴️', '🧺', '🏢', '🏗️'];
+  const insaatMi = () => !!G && G.no === Dunya.INSAAT;
   const BALIK_EM = { japon: '🐠', sari: '🐡', melek: '🐟', palyaco: '🐠', beta: '🐟' };
 
   Sahne.kur($('sahne'));
@@ -27,7 +28,8 @@ const Oyun = (() => {
   function ilerlemeAl() { try { return { acik: 1, yildiz: {}, tamAcik: false, ...JSON.parse(localStorage.getItem('yb.ilerleme') || '{}') }; } catch (e) { return { acik: 1, yildiz: {}, tamAcik: false }; } }
   function ilerlemeKaydet(no, yildiz) {
     const i = ilerlemeAl();
-    if (yildiz > 0) { i.acik = Math.max(i.acik, Math.min(Dunya.SAYI, no + 1)); i.yildiz[no] = Math.max(i.yildiz[no] || 0, yildiz); if (no === Dunya.SAYI) i.tamAcik = true; }
+    if (no === Dunya.INSAAT) { if (yildiz > 0) i.yildiz[no] = Math.max(i.yildiz[no] || 0, yildiz); }
+    else if (yildiz > 0) { i.acik = Math.max(i.acik, Math.min(Dunya.SAYI, no + 1)); i.yildiz[no] = Math.max(i.yildiz[no] || 0, yildiz); if (no === Dunya.SAYI) i.tamAcik = true; }
     try { localStorage.setItem('yb.ilerleme', JSON.stringify(i)); } catch (e) { }
   }
 
@@ -106,8 +108,28 @@ const Oyun = (() => {
     $('lobiMikBtn').classList.toggle('gizli', mod === 'yerel');
     $('lobiListe').innerHTML = L.map((p, i) => `<li style="--r:${hex(Sahne.RENKLER[i % 4])}"><span>${p.id === benimId() ? '⭐ ' : ''}${p.bot ? '🤖 ' : ''}${kacis(p.ad)}${p.ses ? ' 🎤' : ''}</span><span>${p.bot && yonetici() ? `<button data-sil="${p.id}">✖</button>` : ''}</span></li>`).join('');
     $('lobiListe').querySelectorAll('[data-sil]').forEach(b => { b.onclick = () => { lobi.botlar = lobi.botlar.filter(x => x.id !== b.dataset.sil); lobiDegisti(); }; });
+    // mod sekmeleri
+    $('modSekme').querySelectorAll('[data-mod]').forEach(b => {
+      b.classList.toggle('secili', (b.dataset.mod === 'insaat') === !!a.insaat);
+      b.disabled = !yonetici();
+      b.onclick = () => { if (!yonetici()) return; a.insaat = b.dataset.mod === 'insaat'; Ses.tus(); lobiDegisti(); };
+    });
+    $('yolBaslik').textContent = a.insaat ? '🏗️ Şantiye' : '🗺️ Teslimat yolu';
+    $('baslaBtn').textContent = a.insaat ? '🍵 Tepsiyi kaldır, tırmanışa başla!' : '📦 Akvaryumu kaldır, yola çık!';
+    $('bolumler').classList.toggle('tek', !!a.insaat);
+    if (a.insaat) {
+      const T = Dunya.TARIFLER[Dunya.INSAAT - 1], y = il.yildiz[Dunya.INSAAT] || 0;
+      $('bolumler').innerHTML = `<button class="secili"><span class="buyukEm">🏗️🍵</span><small>${kacis(T.ad)} · zeminden çatıya 4 kat</small><span class="yildizSira">${'⭐'.repeat(y)}${'☆'.repeat(3 - y)}</span></button>`;
+      $('bolumAciklama').textContent = `${T.alt}. İskelelerde korkuluksuz kenarlar ve boşluklar var, düşen tepsiyi de düşürür! Her kat sahanlığı bir kayıt noktasıdır.`;
+      $('ayarOzet').textContent = `${L.length} taşıyıcı · 🏗️ ${T.ad}`;
+      $('botEkleBtn').classList.toggle('gizli', !yonetici() || L.length >= AZAMI);
+      $('baslaBtn').classList.toggle('gizli', !yonetici());
+      if (yonetici()) $('lobiDurum').textContent = L.length < 2 ? (mod === 'yerel' ? 'En az 1 bot ekle.' : 'En az 2 taşıyıcı gerekli. Oda kodunu gönder ya da bot ekle.') : 'Ustalar çay bekliyor!';
+      else if (!/Sürümün/.test($('lobiDurum').textContent)) $('lobiDurum').textContent = 'Oda sahibi tırmanışı başlatacak…';
+      return;
+    }
     // bölüm kartları
-    const kartlar = Dunya.TARIFLER.map((T, i) => {
+    const kartlar = Dunya.TARIFLER.slice(0, Dunya.SAYI).map((T, i) => {
       const no = i + 1, kilit = no > il.acik, y = il.yildiz[no] || 0;
       const sec = !a.tam && a.bolum === no;
       return `<button data-bolum="${no}" class="${sec ? 'secili' : ''} ${kilit ? 'kilitli' : ''}"><span class="buyukEm">${kilit ? '🔒' : BOLUM_EM[i]}</span><small>${no}. ${kacis(T.ad)}</small><span class="yildizSira">${'⭐'.repeat(y)}${'☆'.repeat(3 - y)}</span></button>`;
@@ -141,6 +163,8 @@ const Oyun = (() => {
     if (L.length < 2) { if (G) { oyunTemizle(); ekranGoster('lobi'); lobiCiz(); } $('lobiDurum').textContent = 'En az 2 taşıyıcı gerekli (bot ekleyebilirsin).'; return; }
     Ses.baslat();
     const ayar = { ...lobi.ayar }; if (bolum) { ayar.bolum = bolum; }
+    if (!bolum && ayar.insaat) ayar.bolum = Dunya.INSAAT;
+    if (ayar.bolum === Dunya.INSAAT) ayar.tam = false;
     Motor.baslat(L.map((p, i) => ({ id: p.id, ad: p.ad, bot: !!p.bot, renk: i })), ayar, motorCikis);
   }
   function menuyeDon(neden) {
@@ -211,14 +235,22 @@ const Oyun = (() => {
     Sahne.kamSifirla();
     Sahne.tasiyicilariKur(m.oyuncular);
     Sahne.baliklariKur(m.baliklar);
-    $('balikSira').innerHTML = m.baliklar.map((b, i) => `<div class="balikKart" id="bk${i}"><span class="em">${BALIK_EM[b.tur] || '🐟'}</span><span class="ad">${kacis(b.ad)}</span><div class="can"><i style="width:100%"></i></div></div>`).join('');
-    $('bolumYazi').textContent = `${m.ayar.tam ? '🚚 ' : ''}${m.no}/${Dunya.SAYI} · ${sv.ad}`;
+    const tepsi = sv.kap === 'tepsi';
+    G.kn = -1;
+    $('balikSira').classList.toggle('bardaklar', tepsi);
+    $('balikSira').innerHTML = m.baliklar.map((b, i) => tepsi
+      ? `<div class="balikKart bardak" id="bk${i}"><span class="em">🍵</span><span class="ad">${kacis(b.ad)}</span><div class="can"><i style="width:100%"></i></div></div>`
+      : `<div class="balikKart" id="bk${i}"><span class="em">${BALIK_EM[b.tur] || '🐟'}</span><span class="ad">${kacis(b.ad)}</span><div class="can"><i style="width:100%"></i></div></div>`).join('');
+    $('suEtiket').textContent = tepsi ? '🍵 Çay' : '💧 Su';
+    $('camGosterge').classList.toggle('gizli', tepsi);
+    $('bolumYazi').textContent = tepsi ? `🏗️ ${sv.ad}` : `${m.ayar.tam ? '🚚 ' : ''}${m.no}/${Dunya.SAYI} · ${sv.ad}`;
     ekranGoster('hud');
     kontrolGoster(G.benNo >= 0);
     ipucuCiz();
     Ses.ortam(sv.tema);
     if (m.no === 3) Ses.duduk();
-    buyuk(m.tekrar ? `🔁 ${sv.ad}` : `${BOLUM_EM[m.no - 1]} ${sv.ad}`, m.tekrar ? 'Yeni akvaryum! Bu sefer dikkat!' : sv.ipucu, 3600);
+    if (tepsi) buyuk(m.tekrar ? `🔁 ${m.kontrol ? m.kontrol + ' sahanlığı' : 'Zemin kat'}` : `🏗️ ${sv.ad}`, m.tekrar ? 'Kayıttan devam! Bu sefer dikkat!' : sv.ipucu, 3600);
+    else buyuk(m.tekrar ? `🔁 ${sv.ad}` : `${BOLUM_EM[m.no - 1]} ${sv.ad}`, m.tekrar ? 'Yeni akvaryum! Bu sefer dikkat!' : sv.ipucu, 3600);
     if (!m.tekrar) akis(`📦 ${sv.alt}`);
   }
 
@@ -246,27 +278,41 @@ const Oyun = (() => {
     const benim = m.no === G.benNo;
     switch (m.o) {
       case 'pist': Ses.pist(); akis(`📢 ${ad(m.no)}: "Pişt!"${m.kovdu ? ' — kaçtı!' : ''}`, m.kovdu ? 'iyi' : ''); break;
+      case 'devrildi': {
+        Ses.bardak(); G.dokulT = 0.4;
+        const nd = { surttu: 'tepsi yere sürttü', carpti: 'tepsi çarptı', insan: 'birine çarptınız', isci: 'işçiye çarptınız', vincyuk: 'vinç yükü çarptı', forklift: 'forklifte çarptınız', egim: 'tepsi çok eğildi' }[m.neden] || m.neden || '';
+        akis(`🍵 ${m.adet} bardak devrildi${nd ? ' (' + nd + ')' : ''}! ${m.kalan} kaldı.`, 'kotu');
+        break;
+      }
+      case 'kontrol': Ses.kayit(); buyuk(`🚩 ${m.ad}!`, 'Kayıt alındı: düşerseniz buradan devam', 2400); break;
+      case 'ruzgar': Ses.ruzgar(); akis('🌬️ Rüzgâr geliyor! Durun, tepsiyi sıkı tutun!', 'kotu'); break;
       case 'catlak':
         Ses.catlak();
         akis(m.neden === 'surttu' ? '🪟 Akvaryum yere sürtüyor! Kaldırın!' : m.neden === 'carpti' ? `💥 Cam çarptı! (sağlamlık %${m.sag})` : `💥 ${m.neden === 'insan' ? 'Birine' : m.neden === 'elarabasi' ? 'El arabasına' : m.neden === 'komsu' ? 'Komşu teyzeye' : 'Bir şeye'} çarptınız! (%${m.sag})`, 'kotu');
         break;
       case 'tik': Ses.tik(); break;
       case 'dokuldu': G.dokulT = 0.4; Ses.dokul(); Sahne.dokul(m.yon || [0, 1]); break;
-      case 'doluyor': akis('💧 Çeşmeden akvaryum doluyor…', 'iyi'); break;
+      case 'doluyor': akis(insaatMi() ? '🍵 Çaycı bardakları tazeliyor…' : '💧 Çeşmeden akvaryum doluyor…', 'iyi'); break;
       case 'olduBalik': Ses.olduBalik(); akis(`💀 ${m.ad} öldü… Su çok azdı.`, 'kotu'); break;
-      case 'miyav': Ses.miyav(); akis(`🐱 ${m.ad} akvaryumu gördü! "Pişt!" de (${dokun ? '📢' : 'E'})`, 'kotu'); break;
+      case 'miyav': Ses.miyav(); akis(`🐱 ${m.ad} ${insaatMi() ? 'tepsiyi' : 'akvaryumu'} gördü! "Pişt!" de (${dokun ? '📢' : 'E'})`, 'kotu'); break;
       case 'pati': Ses.pati(); akis(m.kapti ? `😿 ${m.ad} kedisi ${m.kapti}'yı kaptı!` : `🐾 ${m.ad} pati attı, su çalkalandı!`, 'kotu'); if (m.kapti) buyuk('😿 Kedi kaptı!', `${m.kapti} gitti…`, 1600); break;
-      case 'marti': Ses.marti(); akis(`🐦 Martı dalışa geçti! "Pişt!" (${dokun ? '📢' : 'E'})`, 'kotu'); break;
-      case 'martiKapti': Ses.marti(); akis(m.kapti ? `🐦 Martı ${m.kapti}'yı kaptı!` : '🐦 Martı ıskaladı!', m.kapti ? 'kotu' : 'iyi'); if (m.kapti) buyuk('🐦 Martı kaptı!', `${m.kapti} uçtu gitti…`, 1600); break;
+      case 'marti': Ses.marti(); akis(`🐦 ${insaatMi() ? 'Güvercin' : 'Martı'} dalışa geçti! "Pişt!" (${dokun ? '📢' : 'E'})`, 'kotu'); break;
+      case 'martiKapti':
+        Ses.marti();
+        if (insaatMi()) { akis(m.kapti ? `🕊️ Güvercin ${m.kapti}. bardağı devirdi!` : '🕊️ Güvercin ıskaladı!', m.kapti ? 'kotu' : 'iyi'); if (m.kapti) Ses.bardak(); break; }
+        akis(m.kapti ? `🐦 Martı ${m.kapti}'yı kaptı!` : '🐦 Martı ıskaladı!', m.kapti ? 'kotu' : 'iyi'); if (m.kapti) buyuk('🐦 Martı kaptı!', `${m.kapti} uçtu gitti…`, 1600); break;
       case 'karpuz': break;
       case 'sendeledi': Ses.sendeledi(); akis(`💫 ${benim ? 'Sendeledin' : ad(m.no) + ' sendeledi'}${m.kim === 'karpuz' ? ' (karpuz!)' : m.kim === 'insan' ? ' (biriyle çarpıştı)' : ''}`, 'kotu'); break;
       case 'kirildi':
         G.kirik = true;
         Ses.kirildi(); setTimeout(() => Ses.cirpin(), 600);
         Sahne.kir();
-        buyuk('💥 AKVARYUM KIRILDI!', `${m.neden} Bölüm baştan başlıyor…`, 4500);
+        if (insaatMi()) {
+          if (m.dusen >= 0) Ses.dusme();
+          buyuk('💥 TEPSİ DÜŞTÜ!', `${m.neden} ${m.kontrol ? m.kontrol + ' sahanlığından' : 'Zeminden'} devam…`, 4500);
+        } else buyuk('💥 AKVARYUM KIRILDI!', `${m.neden} Bölüm baştan başlıyor…`, 4500);
         break;
-      case 'hepsiGitti': Ses.kaybetti(); buyuk('😿 Bütün balıklar gitti…', 'Bölüm baştan başlıyor', 3500); break;
+      case 'hepsiGitti': Ses.kaybetti(); if (insaatMi()) buyuk('🍵 Bütün bardaklar devrildi…', `${m.kontrol ? m.kontrol + ' sahanlığından' : 'Zeminden'} devam`, 3500); else buyuk('😿 Bütün balıklar gitti…', 'Bölüm baştan başlıyor', 3500); break;
       case 'bitti': bitti(m); break;
       case 'cikti': akis(`🚪 ${ad(m.no)} çıktı, onun yerine bot taşıyor.`); break;
     }
@@ -277,15 +323,20 @@ const Oyun = (() => {
     if (m.no === Dunya.SAYI) Ses.zil(); else Ses.bitti();
     setTimeout(() => { if (m.yildiz) Ses.bitti(); }, m.no === Dunya.SAYI ? 900 : 0);
     const son = m.sonBolum;
-    $('sonucBaslik').textContent = m.yildiz === 0 ? 'BALIKSIZ TESLİMAT…' : son ? (m.no === Dunya.SAYI ? 'TESLİM EDİLDİ! 🎉' : 'BÖLÜM TAMAM!') : 'BÖLÜM TAMAM!';
+    const ins = m.no === Dunya.INSAAT;
+    $('sonucBaslik').textContent = ins ? (m.yildiz === 0 ? 'ÇAYSIZ USTALAR…' : 'ÇAYLAR ÇATIDA! 🎉') : m.yildiz === 0 ? 'BALIKSIZ TESLİMAT…' : son ? (m.no === Dunya.SAYI ? 'TESLİM EDİLDİ! 🎉' : 'BÖLÜM TAMAM!') : 'BÖLÜM TAMAM!';
     $('yildizlar').innerHTML = [0, 1, 2].map(i => `<span class="${i < m.yildiz ? '' : 'bos'}" style="animation-delay:${0.2 + i * 0.25}s">⭐</span>`).join('');
     const sure = `${Math.floor(m.sure / 60)}:${String(m.sure % 60).padStart(2, '0')}`;
-    $('sonucAlt').textContent = `${m.canli} / 5 balık sağ salim · ${sure}${m.no === Dunya.SAYI ? ' · Müşteri çok mutlu!' : ''}`;
-    $('sonucBaliklar').innerHTML = (G.baliklar || []).map((b, i) => `<div class="balikKart ${m.baliklar[i] ? 'olu' : ''}"><span class="em">${m.baliklar[i] === 2 ? '😿' : m.baliklar[i] ? '💀' : BALIK_EM[b.tur]}</span><span class="ad">${kacis(b.ad)}</span></div>`).join('');
+    $('sonucAlt').textContent = ins
+      ? `${m.canli} / ${m.toplam || 10} bardak çay ustalara ulaştı · ${sure}${m.canli === (m.toplam || 10) ? ' · Ustalar çok mutlu!' : ''}`
+      : `${m.canli} / 5 balık sağ salim · ${sure}${m.no === Dunya.SAYI ? ' · Müşteri çok mutlu!' : ''}`;
+    $('sonucBaliklar').innerHTML = (G.baliklar || []).map((b, i) => ins
+      ? `<div class="balikKart bardak ${m.baliklar[i] ? 'olu' : ''}"><span class="em">${m.baliklar[i] ? '💥' : '🍵'}</span></div>`
+      : `<div class="balikKart ${m.baliklar[i] ? 'olu' : ''}"><span class="em">${m.baliklar[i] === 2 ? '😿' : m.baliklar[i] ? '💀' : BALIK_EM[b.tur]}</span><span class="ad">${kacis(b.ad)}</span></div>`).join('');
     const tam = m.tam;
     $('sonucTablo').innerHTML = tam ? m.sonuclar.map(r => `<tr><td>${BOLUM_EM[r.no - 1]} ${kacis(Dunya.TARIFLER[r.no - 1].ad)}</td><td>${'⭐'.repeat(r.yildiz)} · ${r.canli} balık</td></tr>`).join('') : '';
     const yon = yonetici();
-    $('sonrakiBtn').classList.toggle('gizli', !yon || tam || m.no >= Dunya.SAYI || m.yildiz === 0);
+    $('sonrakiBtn').classList.toggle('gizli', !yon || tam || ins || m.no >= Dunya.SAYI || m.yildiz === 0);
     $('tekrarBtn').classList.toggle('gizli', !yon || (tam && !son));
     $('lobiyeBtn').classList.toggle('gizli', !yon && mod !== 'yerel');
     $('sonucBekle').textContent = tam && !son ? '🚚 Sonraki bölüm birazdan başlıyor…' : yon ? '' : 'Oda sahibi devam edecek…';
@@ -401,8 +452,15 @@ const Oyun = (() => {
       e.classList.toggle('zor', !d && (can < 60 || gor.su < 0.4));
       e.querySelector('i').style.width = (d ? 0 : can) + '%';
       e.querySelector('i').style.background = can > 60 ? '#5aff8a' : can > 30 ? '#ffd23a' : '#ff5a3a';
-      if (d) e.querySelector('.em').textContent = d === 2 ? '😿' : '💀';
+      if (d) e.querySelector('.em').textContent = insaatMi() ? '💥' : d === 2 ? '😿' : '💀';
+      else if (insaatMi() && e.querySelector('.em').textContent !== '🍵') e.querySelector('.em').textContent = '🍵';
     });
+    // inşaat: hangi kattayız
+    if (insaatMi() && gor.kn !== undefined && gor.kn !== G.kn) {
+      G.kn = gor.kn;
+      const K = Sahne.sv.kontrol || [];
+      $('bolumYazi').textContent = `🏗️ ${gor.kn >= 0 && K[gor.kn] ? K[gor.kn].ad : 'Zemin'} → Çatı`;
+    }
     $('suCubuk').style.height = Math.round(gor.su * 100) + '%';
     $('suCubuk').style.background = gor.su < 0.4 ? 'linear-gradient(#ff9a6a,#e8503a)' : '';
     $('camCubuk').style.height = gor.sag + '%';
@@ -422,7 +480,14 @@ const Oyun = (() => {
     // uyarı
     const egim = Math.atan(Math.hypot(Math.tan(gor.k[1]), Math.tan(gor.k[2])));
     let u = '';
-    if (gor.faz === 'oyun' && gor.t > 0) {
+    if (gor.faz === 'oyun' && gor.t > 0 && insaatMi()) {
+      if (gor.rz === 2) u = '🌬️ Rüzgâr esiyor! Tepsiyi sıkı tutun!';
+      else if (gor.rz === 1) u = '🌬️ Rüzgâr geliyor! Durun!';
+      else if (o && o[3]) u = '⚠️ Kenar! Burada korkuluk yok!';
+      else if (egim > 0.3) u = '⚠️ Tepsi çok eğik! Bardaklar devrilecek!';
+      else if (gor.su < 0.35) u = '🍵 Çay azaldı! Çaycıya uğrayın';
+      else if (o && o[2]) u = '💫 Sendeledin!';
+    } else if (gor.faz === 'oyun' && gor.t > 0) {
       if (egim > 0.36) u = '⚠️ Çok eğik! Akvaryum kayacak!';
       else if (gor.su < 0.35) u = '💧 Su azaldı! Çeşmeye gidin!';
       else if (gor.sag < 35) u = '🪟 Cam çok çatlak, dikkat!';

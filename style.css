@@ -60,6 +60,10 @@ h2 { margin: 0; font-family: 'Lilita One', sans-serif; font-weight: 400; letter-
 .bolumler button small { font-size: 12px; line-height: 1.1; }
 .bolumler button .yildizSira { font-size: 11px; letter-spacing: 1px; }
 .bolumler button.kilitli { filter: grayscale(.9); opacity: .55; }
+.bolumler.tek { grid-template-columns: 1fr; }
+.modSekme { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.modSekme button { padding: 9px 4px; background: #14505a; box-shadow: 0 3px 0 #0a2e34; border: 2px solid transparent; font-size: 14px; }
+.modSekme button.secili { border-color: var(--sari); background: #1f7a84; }
 .modAciklama { margin: 0; font-size: 14px; line-height: 1.4; opacity: .85; text-align: center; min-height: 2.6em; }
 
 /* oyun ekranı */
@@ -79,6 +83,11 @@ h2 { margin: 0; font-family: 'Lilita One', sans-serif; font-weight: 400; letter-
 .balikKart .can i { display: block; height: 100%; background: #5aff8a; transition: width .3s; }
 .balikKart.zor { border-color: var(--mercan); animation: cirpin .3s infinite; }
 .balikKart.olu { opacity: .5; filter: grayscale(1); }
+#balikSira.bardaklar { gap: 3px; }
+.balikKart.bardak { min-width: 30px; padding: 3px 3px 4px; }
+.balikKart.bardak .em { font-size: 18px; }
+.balikKart.bardak .ad { font-size: 10px; }
+@media (max-width: 640px) { .balikKart.bardak { min-width: 24px; padding: 2px; } .balikKart.bardak .em { font-size: 14px; } }
 @keyframes cirpin { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 
 #gostergeler { position: absolute; right: max(10px, env(safe-area-inset-right)); top: 64px; display: flex; gap: 8px; background: rgba(6, 30, 38, .7); padding: 8px; border-radius: 14px; }

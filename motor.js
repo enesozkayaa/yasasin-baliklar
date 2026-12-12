@@ -18,6 +18,10 @@ const Motor = (() => {
     { ad: 'Paşa', tur: 'japon' }, { ad: 'Limon', tur: 'sari' }, { ad: 'Bulut', tur: 'melek' },
     { ad: 'Tarçın', tur: 'palyaco' }, { ad: 'Minnoş', tur: 'beta' },
   ];
+  // inşaat modu: dev çay tepsisinde 10 bardak çay (balıkların yerini tutar)
+  const BARDAKLAR = Array.from({ length: 10 }, (_, i) => ({ ad: String(i + 1), tur: 'bardak' }));
+  // taşınan kap: yükseklik ve tutamağın merkezden yüksekliği
+  const KAPLAR = { akvaryum: { H: 0.85, TUT: 0.15 }, tepsi: { H: 0.32, TUT: -0.12 } };
   const SLOTLAR = {
     1: [[0, 1.25]],
     2: [[0, 1.25], [0, -1.25]],
@@ -59,32 +63,39 @@ const Motor = (() => {
 
   function seviyeBaslat(no, tekrar) {
     const sv = D.kur(no);
+    const liste = sv.kap === 'tepsi' ? BARDAKLAR : BALIKLAR;
+    M.K = KAPLAR[sv.kap];
     // tam teslimatta balıklar ve su bölümden bölüme taşınır; tekrar edilince bölüm başındaki hal geri gelir
-    if (tekrar && M.basKayit) { M.baliklar = M.basKayit.baliklar.map(b => ({ ...b })); M.su = M.basKayit.su; }
-    else if (!M.ayar.tam || no === M.ayar.bolum && !M.sonuclar.length) { M.baliklar = BALIKLAR.map(b => ({ ...b, can: 1, d: 0 })); M.su = 1; }
-    M.basKayit = { baliklar: M.baliklar.map(b => ({ ...b })), su: M.su };
+    // (inşaatta: son kat sahanlığındaki hal)
+    if (!tekrar) { M.kontrolNo = -1; M.kontrolKayit = null; M.gecen = 0; }
+    if (tekrar && M.kontrolKayit) { M.baliklar = M.kontrolKayit.baliklar.map(b => ({ ...b })); M.su = M.kontrolKayit.su; }
+    else if (tekrar && M.basKayit) { M.baliklar = M.basKayit.baliklar.map(b => ({ ...b })); M.su = M.basKayit.su; }
+    else if (!M.ayar.tam || no === M.ayar.bolum && !M.sonuclar.length || sv.kap === 'tepsi') { M.baliklar = liste.map(b => ({ ...b, can: 1, d: 0 })); M.su = 1; }
+    if (!tekrar || !M.basKayit) M.basKayit = { baliklar: M.baliklar.map(b => ({ ...b })), su: M.su };
     const n = M.oyuncular.length;
+    const bas = tekrar && M.kontrolKayit ? M.kontrolKayit : sv.bas;
     Object.assign(M, {
-      no, sv, t: -GERI_SAYIM, faz: 'oyun', fazT: 0, sag: 100,
-      f: { x: sv.bas.x, z: sv.bas.z, yaw: sv.bas.yaw, vx: 0, vz: 0, w: 0, pvx: 0, pvz: 0, hiz: 0 },
+      no, sv, t: -GERI_SAYIM, faz: 'oyun', fazT: 0, sag: 100, dusen: -1,
+      rz: { faz: 'sakin', T: rnd(4, 7), g: 0, yon: null },
+      f: { x: bas.x, z: bas.z, yaw: bas.yaw, vx: 0, vz: 0, w: 0, pvx: 0, pvz: 0, hiz: 0 },
       slot: SLOTLAR[n].map(([lx, lz]) => ({ lx, lz })),
       tank: { yc: 0, pitch: 0, roll: 0, egim: 0, dusT: 0 },
       sl: { x: 0, z: 0, vx: 0, vz: 0 },
       dokulT: 0, dolT: 0, carpT: 0, surtT: 0, sonCarpma: -9,
-      hare: sv.hareketli.map((h, i) => ({ i, x: h.yol[0][0], z: h.yol[0][1], yaw: 0, hedef: 1, bekle: 0, dur: 0, vurT: {} })),
+      hare: sv.hareketli.map((h, i) => ({ i, x: h.yol[0][0], z: h.yol[0][1], y: h.y ?? 0, yaw: 0, hedef: 1, bekle: 0, dur: 0, vurT: {} })),
       kedi: sv.kediler.map(k => ({ ...k, hx: k.x, hz: k.z, yaw: Math.random() * 6, dur: 'uyu', T: 0, bekle: 0 })),
-      marti: sv.martilar.map((m, i) => ({ cx: m.x, cz: m.z, x: m.x, y: 6, z: m.z, aci: i * 2, yaw: 0, dur: 'tur', T: rnd(6, 11) })),
+      marti: sv.martilar.map((m, i) => ({ cx: m.x, cz: m.z, x: m.x, taban: (m.y || 0) + 6, y: (m.y || 0) + 6, z: m.z, aci: i * 2, yaw: 0, dur: 'tur', T: rnd(6, 11) })),
       karpuz: [], kpT: sv.karpuz.map(k => rnd(0.5, k.aralik)), kpId: 1,
       yolS: 0, botDur: 0, botBekle: 0, botCesme: null, botOn: 1, botSikis: 0, botGeri: 0,
     });
     M.oyuncular.forEach((o, i) => {
       const s = M.slot[i];
       const [wx, wz] = dunyaNok(M.f, s.lx, s.lz);
-      s.y = D.zemin(sv, wx, wz, 0) ?? 0; s.lift = 0; s.stun = 0; s.botLift = 0; s.adim = 0;
+      s.y = D.zemin(sv, wx, wz, 0, bas.y ?? 0) ?? 0; s.lift = 0; s.stun = 0; s.botLift = 0; s.adim = 0; s.dusV = 0;
       o.girdi = { vx: 0, vz: 0, l: 0 };
     });
     yukseklikler(0);
-    yay({ tip: 'seviye', no, tekrar: !!tekrar, oyuncular: M.oyuncular.map(o => ({ no: o.no, id: o.id, ad: o.ad, bot: !!o.bot, renk: o.renk })), ayar: M.ayar, baliklar: M.baliklar.map(b => ({ ad: b.ad, tur: b.tur })), slot: M.slot.map(s => [s.lx, s.lz]) });
+    yay({ tip: 'seviye', no, tekrar: !!tekrar, kontrol: tekrar && M.kontrolKayit ? M.kontrolKayit.ad : null, oyuncular: M.oyuncular.map(o => ({ no: o.no, id: o.id, ad: o.ad, bot: !!o.bot, renk: o.renk })), ayar: M.ayar, baliklar: M.baliklar.map(b => ({ ad: b.ad, tur: b.tur })), slot: M.slot.map(s => [s.lx, s.lz]) });
   }
 
   // ---------- Geometri yardımcıları ----------
@@ -98,25 +109,29 @@ const Motor = (() => {
     return l;
   }
   // tankın tabanının (lx, lz) noktasındaki yüksekliği
-  const tabanY = (lx, lz) => M.tank.yc - TANK.H / 2 + Math.tan(M.tank.roll) * lx + Math.tan(M.tank.pitch) * lz;
+  const tabanY = (lx, lz) => M.tank.yc - M.K.H / 2 + Math.tan(M.tank.roll) * lx + Math.tan(M.tank.pitch) * lz;
+  const katli = () => M.sv.mod === 'insaat';
+  const ortY = () => M.slot.reduce((a, s) => a + s.y, 0) / M.slot.length;
 
   // Bu konumda kalıp geçerli mi? → null | 'oyuncu' | 'tank'
+  // (inşaatta korkuluksuz kenarın dışına / eksik tahtaya basmak engellenmez: basan düşer)
   function konumHatasi(x, z, yaw) {
     const sv = M.sv;
     for (let i = 0; i < M.slot.length; i++) {
       const s = M.slot[i];
       const [px, pz] = dunyaNok(null, s.lx, s.lz, yaw, x, z);
-      for (const [ox, oz] of [[0, 0], [0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]]) if (!D.icinde(sv, px + ox, pz + oz)) return 'oyuncu';
-      const g = D.zemin(sv, px, pz, M.t);
+      if (sv.dus.length && D.dusmeBolge(sv, px, pz, s.y)) continue;
+      for (const [ox, oz] of [[0, 0], [0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]]) if (!D.icinde(sv, px + ox, pz + oz) && !(sv.dus.length && D.dusmeBolge(sv, px + ox, pz + oz, s.y))) return 'oyuncu';
+      const g = D.zemin(sv, px, pz, M.t, katli() ? s.y : undefined);
       if (g === null || g - s.y > 0.42) return 'oyuncu';
       for (const E of sv.engeller) {
-        if (px > E.x0 - 0.26 && px < E.x1 + 0.26 && pz > E.z0 - 0.26 && pz < E.z1 + 0.26 && D.engelUst(sv, E, M.t) > g + 0.3) return 'oyuncu';
+        if (px > E.x0 - 0.26 && px < E.x1 + 0.26 && pz > E.z0 - 0.26 && pz < E.z1 + 0.26 && D.engelUst(sv, E, M.t) > g + 0.3 && E.y0 < g + 1.6) return 'oyuncu';
       }
     }
     for (const [tx, tz, lx, lz] of tankNoktalari(x, z, yaw)) {
-      if (!D.icinde(sv, tx, tz)) return 'tank';
+      if (!D.icinde(sv, tx, tz) && !(sv.dus.length && D.dusmeBolge(sv, tx, tz))) return 'tank';
       const alt = tabanY(lx, lz);
-      for (const E of sv.engeller) if (tx > E.x0 && tx < E.x1 && tz > E.z0 && tz < E.z1 && D.engelUst(sv, E, M.t) > alt + 0.02) return 'tank';
+      for (const E of sv.engeller) if (tx > E.x0 && tx < E.x1 && tz > E.z0 && tz < E.z1 && D.engelUst(sv, E, M.t) > alt + 0.02 && E.y0 < alt + M.K.H) return 'tank';
     }
     // küçük engeller tankın örnek noktalarının arasından kaçmasın: engelin köşeleri tankın içinde mi?
     const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -124,7 +139,7 @@ const Motor = (() => {
       if (Math.abs((E.x0 + E.x1) / 2 - x) > 3 || Math.abs((E.z0 + E.z1) / 2 - z) > 3) continue;
       for (const [ex, ez] of [[E.x0, E.z0], [E.x1, E.z0], [E.x0, E.z1], [E.x1, E.z1], [(E.x0 + E.x1) / 2, (E.z0 + E.z1) / 2]]) {
         const dx = ex - x, dz = ez - z, lx = dx * c - dz * s, lz = dx * s + dz * c;
-        if (Math.abs(lx) < TANK.W / 2 && Math.abs(lz) < TANK.L / 2 && D.engelUst(sv, E, M.t) > tabanY(lx, lz) + 0.02) return 'tank';
+        if (Math.abs(lx) < TANK.W / 2 && Math.abs(lz) < TANK.L / 2 && D.engelUst(sv, E, M.t) > tabanY(lx, lz) + 0.02 && E.y0 < tabanY(lx, lz) + M.K.H) return 'tank';
       }
     }
     return null;
@@ -175,7 +190,7 @@ const Motor = (() => {
       }
     } else {
       // hepsi bot: yolu takip et
-      const yb = D.yolBul(M.sv, M.f.x, M.f.z);
+      const yb = D.yolBul(M.sv, M.f.x, M.f.z, katli() ? ortY() : undefined);
       M.yolS = yb.s;
       const ileri = D.yolNokta(M.sv, yb.s + 2.2);
       let dx = ileri.x - M.f.x, dz = ileri.z - M.f.z; const L = Math.hypot(dx, dz) || 1;
@@ -187,12 +202,17 @@ const Motor = (() => {
       // (şimdiki ve 1.3 sn sonraki konumu, akvaryumun önündeki 3.5 m'lik şeride giriyor mu?)
       const ux = dx / L, uz = dz / L;
       const seritte = (x, z, r) => { const px = x - M.f.x, pz = z - M.f.z, a = px * ux + pz * uz, y = Math.abs(-px * uz + pz * ux); return a > -0.5 && a < 3.8 && y < r + 0.8; };
-      if (M.hare.some((h, i) => { const r = M.sv.hareketli[i].r; return seritte(h.x, h.z, r) || seritte(h.x + (h.vx || 0) * 1.3, h.z + (h.vz || 0) * 1.3, r); }) && M.botBekle < 7) { hiz = 0; M.botBekle += dt; }
+      const oy = ortY();
+      if (M.hare.some((h, i) => { const r = M.sv.hareketli[i].r; return Math.abs(h.y - oy) < 1.5 && (seritte(h.x, h.z, r) || seritte(h.x + (h.vx || 0) * 1.3, h.z + (h.vz || 0) * 1.3, r)); }) && M.botBekle < 7) { hiz = 0; M.botBekle += dt; }
       else if (hiz > 0) M.botBekle = Math.max(0, M.botBekle - dt * 0.5);
+      // rüzgâr eserken dur, tepsiyi sıkı tut
+      if (M.rz.faz === 'esiyor' && ruzgarYonu()) hiz = 0;
       // çeşme yakınsa doldur
-      const ces = M.sv.cesmeler.find(c => Math.hypot(c.x - M.f.x, c.z - M.f.z) < 3.0);
+      const ces = M.sv.cesmeler.find(c => Math.hypot(c.x - M.f.x, c.z - M.f.z) < 3.0 && Math.abs((c.y ?? oy) - oy) < 1.5);
       if (ces && M.su < 0.97 && M.botCesme !== ces) { hiz = 0; if (M.su > 0.95) M.botCesme = ces; }
       hedefV = [dx / L * hiz, dz / L * hiz];
+      const [kx, kz] = kacis(hedefV);
+      hedefV[0] += kx; hedefV[1] += kz;
       // sıkıştıysa biraz geri çekil, sonra tekrar dene
       if (hiz > 0 && M.f.hiz < 0.05) M.botSikis += dt; else M.botSikis = 0;
       if (M.botSikis > 1.5) { M.botGeri = 0.9; M.botSikis = 0; }
@@ -200,11 +220,13 @@ const Motor = (() => {
       const yonP = D.yolNokta(M.sv, yb.s + 1.4);
       M.botYaw = Math.atan2(yonP.tx, yonP.tz);
     }
+    // insanlarla oynarken botlar uçuruma / deliğe doğru gidişi frenler
+    const botKac = insanlar.length && M.sv.dus.length ? kacis(hedefV || [0, 0]) : [0, 0];
     M.oyuncular.forEach(o => {
       const s = M.slot[o.no];
       if (!o.bot) return;
       botVar = true;
-      if (!hedefV) { o.girdi = { vx: 0, vz: 0, w: 0 }; return; }
+      if (!hedefV) { o.girdi = { vx: botKac[0] * 1.6, vz: botKac[1] * 1.6, w: 0 }; return; }
       // akvaryumun uzun kenarını gidiş yönüne çevir (ön ya da arka fark etmez)
       let hedefYaw = M.botYaw;
       if (insanlar.length) hedefYaw = Math.hypot(hedefV[0], hedefV[1]) > 0.25 ? Math.atan2(hedefV[0], hedefV[1]) : M.f.yaw;
@@ -212,7 +234,7 @@ const Motor = (() => {
       if (Math.abs(aciFark(hedefYaw - M.f.yaw + (M.botOn < 0 ? Math.PI : 0))) > 2.2) M.botOn = -(M.botOn || 1);
       const fark = aciFark(hedefYaw - M.f.yaw + (M.botOn < 0 ? Math.PI : 0));
       const hata = insanlar.length ? 1 : 1;
-      o.girdi = { vx: hedefV[0] * hata, vz: hedefV[1] * hata, w: sinir(fark * 1.8, -0.9, 0.9) };
+      o.girdi = { vx: hedefV[0] * hata + botKac[0] * 1.6, vz: hedefV[1] * hata + botKac[1] * 1.6, w: sinir(fark * 1.8, -0.9, 0.9) };
       // pişt: kedi / martı yaklaşırsa (biraz gecikmeyle)
       const [px, pz] = dunyaNok(M.f, s.lx, s.lz);
       const tehlike = M.kedi.some(k => (k.dur === 'gel' || k.dur === 'pati') && Math.hypot(k.x - px, k.z - pz) < 3.6) ||
@@ -220,6 +242,35 @@ const Motor = (() => {
       if (tehlike && Math.random() < dt * 0.9) pist(o.no);
     });
     void botVar; void n; void hizliHiz;
+  }
+  // düşme bölgelerinden kaçış: taşıyıcılardan biri (biraz sonra) kenara / deliğe yaklaşıyorsa ters yönde it
+  function kacis(V) {
+    let kx = 0, kz = 0;
+    if (!M.sv.dus.length) return [0, 0];
+    M.slot.forEach(s => {
+      const [px, pz] = dunyaNok(M.f, s.lx, s.lz);
+      for (const [ox, oz] of [[0, 0], [V[0] * 0.45, V[1] * 0.45]]) {
+        const x = px + ox, z = pz + oz;
+        for (const B of M.sv.dus) {
+          if (s.y < B.ya - 0.7 || s.y > B.yb + 0.7) continue;
+          const dx = Math.max(B.x0 - x, 0, x - B.x1), dz = Math.max(B.z0 - z, 0, z - B.z1), d = Math.hypot(dx, dz);
+          const PAY = 0.75;
+          if (d >= PAY) continue;
+          const g = (PAY - d) / PAY;
+          if (B.tur === 'kenar') { kx += B.nx * g; kz += B.nz * g; }
+          else { const ax = x - B.cx, az = z - B.cz, L = Math.hypot(ax, az) || 1; kx += ax / L * g; kz += az / L * g; }
+        }
+      }
+    });
+    const L = Math.hypot(kx, kz);
+    if (L > 1) { kx /= L; kz /= L; }
+    return [kx * 0.9, kz * 0.9];
+  }
+  // kalıbın üstünde durduğu parça rüzgârlı mı? → dışarı yön | null
+  function ruzgarYonu() {
+    if (!katli()) return null;
+    const p = D.zeminTuru(M.sv, M.f.x, M.f.z, ortY());
+    return p && p.ruzgar ? p.ruzgar : null;
   }
   // botlar akvaryumu düz tutmaya çalışır
   function botKaldir(dt) {
@@ -245,7 +296,7 @@ const Motor = (() => {
     let hk = 1;
     M.slot.forEach(s => {
       const [px, pz] = dunyaNok(f, s.lx, s.lz);
-      const p = D.zeminTuru(M.sv, px, pz);
+      const p = D.zeminTuru(M.sv, px, pz, katli() ? s.y : undefined);
       if (p?.tip === 'merd') hk = Math.min(hk, 0.55); else if (p?.tip === 'rampa') hk = Math.min(hk, 0.8);
     });
     M.oyuncular.forEach(o => {
@@ -266,6 +317,8 @@ const Motor = (() => {
       const g = D.gemiEgim(M.t);
       Vx -= g.sx * 4; Vz -= g.sz * 4;
     }
+    // inşaatın üst katlarında rüzgâr kalıbı dışarı (boşluğa) doğru iter
+    if (M.rz.faz === 'esiyor' && M.rz.yon) { Vx += M.rz.yon[0] * M.rz.g * 0.85; Vz += M.rz.yon[1] * M.rz.g * 0.85; }
     W = sinir(W, -DONMAX, DONMAX);
     f.pvx = f.vx; f.pvz = f.vz;
     const dvx = Vx - f.vx, dvz = Vz - f.vz, dv = Math.hypot(dvx, dvz), maxDv = IVME * dt;
@@ -304,8 +357,20 @@ const Motor = (() => {
     hasarVer(hasar, 'carpti');
     M.sl.vz += rnd(-1, 1) * hiz * 0.8; M.sl.vx += rnd(-1, 1) * hiz * 0.8;
   }
+  // tepside: darbe cam çatlatmaz, bardak devirir
+  function bardakDevir(adet, neden) {
+    const ayakta = M.baliklar.filter(b => !b.d);
+    let n = 0;
+    while (n < adet && ayakta.length) { const b = ayakta.splice(Math.floor(Math.random() * ayakta.length), 1)[0]; b.d = 1; b.can = 0; n++; }
+    if (n) yay({ tip: 'o', o: 'devrildi', adet: n, neden, kalan: M.baliklar.filter(b => !b.d).length });
+  }
   function hasarVer(h, neden) {
     if (M.faz !== 'oyun') return;
+    if (M.sv.kap === 'tepsi') {
+      const n = h >= 24 ? 3 : h >= 13 ? 2 : Math.random() < 0.3 + h / 20 ? 1 : 0;
+      if (n) bardakDevir(n, neden); else yay({ tip: 'o', o: 'tik' });
+      return;
+    }
     M.sag = Math.max(0, M.sag - h);
     yay({ tip: 'o', o: 'catlak', sag: M.sag, neden });
     if (M.sag <= 0) kirildi('Cam çok darbe aldı ve kırıldı!');
@@ -316,7 +381,7 @@ const Motor = (() => {
     const f = M.f;
     M.slot.forEach((s, i) => {
       const [px, pz] = dunyaNok(f, s.lx, s.lz);
-      const g = D.zemin(M.sv, px, pz, M.t);
+      const g = D.zemin(M.sv, px, pz, M.t, katli() ? s.y : undefined);
       if (g !== null) s.y = dt ? s.y + (g - s.y) * Math.min(1, dt * 12) : g;
       const o = M.oyuncular[i];
       if (dt && !o.bot) {
@@ -339,7 +404,7 @@ const Motor = (() => {
     if (xx > 0.01 && Math.abs(det) > 1e-6) { b = (xh * zz - zh * xz) / det; c = (zh * xx - xh * xz) / det; }
     else if (zz > 0.01) c = zh / zz;
     const a = mh - b * mx - c * mz;
-    M.tank.yc = a - TUTAMAK;
+    M.tank.yc = a - M.K.TUT;
     M.tank.roll = Math.atan(b);
     M.tank.pitch = Math.atan(c);
     M.tank.egim = Math.atan(Math.hypot(b, c));
@@ -358,8 +423,8 @@ const Motor = (() => {
     sl.vz += (w * w * (tz - sl.z) - 2 * zeta * w * sl.vz) * dt;
     // parke taşında yürürken çalkantı
     const hiz = Math.hypot(f.vx, f.vz);
-    const zt = D.zeminTuru(M.sv, f.x, f.z);
-    if (hiz > 0.4 && zt && (zt.zem === 'parke' || zt.tip === 'merd')) { sl.vx += rnd(-1, 1) * hiz * 0.9 * dt * 6; sl.vz += rnd(-1, 1) * hiz * 0.9 * dt * 6; }
+    const zt = D.zeminTuru(M.sv, f.x, f.z, katli() ? ortY() : undefined);
+    if (hiz > 0.4 && zt && (zt.zem === 'parke' || zt.zem === 'toprak' || zt.tip === 'merd')) { sl.vx += rnd(-1, 1) * hiz * 0.9 * dt * 6; sl.vz += rnd(-1, 1) * hiz * 0.9 * dt * 6; }
     sl.x = sinir(sl.x + sl.vx * dt, -0.7, 0.7); sl.z = sinir(sl.z + sl.vz * dt, -0.7, 0.7);
     // taşma: su kenardan yukarı çıkarsa dökülür
     const relZ = sl.z - M.tank.pitch, relX = sl.x - M.tank.roll;
@@ -377,10 +442,12 @@ const Motor = (() => {
     // çeşmeden doldurma
     M.doluyor = false;
     if (M.su < 1 && hiz < 0.5) {
-      const ces = M.sv.cesmeler.find(c2 => Math.hypot(c2.x - f.x, c2.z - f.z) < 3.0);
+      const oy = ortY();
+      const ces = M.sv.cesmeler.find(c2 => Math.hypot(c2.x - f.x, c2.z - f.z) < 3.0 && Math.abs((c2.y ?? oy) - oy) < 1.5);
       if (ces) { M.su = Math.min(1, M.su + 0.22 * dt); M.doluyor = ces; M.dolT -= dt; if (M.dolT <= 0) { M.dolT = 2; yay({ tip: 'o', o: 'doluyor' }); } }
     }
-    // balıklar: su azalınca çırpınır, uzun süre azsa ölür
+    // balıklar: su azalınca çırpınır, uzun süre azsa ölür (çay bardakları ölmez, sadece boşalır)
+    if (M.sv.kap === 'tepsi') return;
     M.baliklar.forEach(b => {
       if (b.d) return;
       if (M.su < 0.4) b.can -= (0.4 - M.su) / 0.4 * 0.11 * dt + (M.su < 0.08 ? 0.04 * dt : 0);
@@ -407,8 +474,9 @@ const Motor = (() => {
           const st = Math.min(L, T.hiz * dt);
           const nx = h.x + dx / L * st, nz = h.z + dz / L * st;
           // akvaryuma doğru yürümez: önünde durur, uzun beklerse geri döner
+          const ayniKat = Math.abs(h.y - ortY()) < 1.5;
           const oyuncuUzak = (x, z) => Math.min(...M.slot.map(s => Math.hypot(s.px - x, s.pz - z)));
-          const tikali = (x, z) => (tankUzak(x, z) < T.r + 0.15 && tankUzak(x, z) < tankUzak(h.x, h.z)) || (oyuncuUzak(x, z) < T.r + 0.4 && oyuncuUzak(x, z) < oyuncuUzak(h.x, h.z));
+          const tikali = (x, z) => ayniKat && ((tankUzak(x, z) < T.r + 0.15 && tankUzak(x, z) < tankUzak(h.x, h.z)) || (oyuncuUzak(x, z) < T.r + 0.4 && oyuncuUzak(x, z) < oyuncuUzak(h.x, h.z)));
           const ox = h.x, oz = h.z;
           if (tikali(nx, nz)) {
             h.engel = (h.engel || 0) + dt;
@@ -421,18 +489,20 @@ const Motor = (() => {
           } else { h.x = nx; h.z = nz; h.engel = 0; }
           h.vx = (h.x - ox) / dt; h.vz = (h.z - oz) / dt;
           h.yaw = Math.atan2(dx, dz);
+          if (katli()) h.y = D.zemin(M.sv, h.x, h.z, M.t, h.y) ?? h.y;
         }
       }
       // çarpışma: oyuncu (sendeler) ve akvaryum
       M.slot.forEach((s, no) => {
-        if (Math.hypot(s.px - h.x, s.pz - h.z) < T.r + 0.3 && (h.vurT[no] || -9) < M.t && M.f.hiz > 0.45) {
+        if (Math.abs(s.y - h.y) < 1.2 && Math.hypot(s.px - h.x, s.pz - h.z) < T.r + 0.3 && (h.vurT[no] || -9) < M.t && M.f.hiz > 0.45) {
           h.vurT[no] = M.t + 2.5;
           if (s.stun <= 0) { s.stun = 1.3; yay({ tip: 'o', o: 'sendeledi', no, kim: T.tur }); }
           h.dur = 1.2;
           M.sl.vx += rnd(-1, 1) * 0.6; M.sl.vz += rnd(-1, 1) * 0.6;
         }
       });
-      if ((h.vurT.t || -9) < M.t && T.h > M.tank.yc - TANK.H / 2 - (D.zemin(M.sv, h.x, h.z, M.t) ?? 0)) {
+      const hy = katli() ? h.y : (D.zemin(M.sv, h.x, h.z, M.t) ?? 0);
+      if ((h.vurT.t || -9) < M.t && T.h > M.tank.yc - M.K.H / 2 - hy && M.tank.yc + M.K.H / 2 > hy) {
         const [lx] = yerelNok(h.x, h.z);
         // taşıyıcılar akvaryumu birine hızla çarparsa cam çatlar
         if (tankUzak(h.x, h.z) < T.r && M.f.hiz > 0.45) {
@@ -460,7 +530,7 @@ const Motor = (() => {
       const git = (tx, tz, hiz) => { const dx = tx - k.x, dz = tz - k.z, L = Math.hypot(dx, dz); if (L > 0.02) { const st = Math.min(L, hiz * dt); k.x += dx / L * st; k.z += dz / L * st; k.yaw = Math.atan2(dx, dz); } return L; };
       if (k.dur === 'uyu') {
         k.bekle -= dt;
-        if (k.bekle <= 0 && Math.hypot(f.x - k.hx, f.z - k.hz) < 5.2 && M.t > 1) { k.dur = 'gel'; yay({ tip: 'o', o: 'miyav', ad: k.ad }); }
+        if (k.bekle <= 0 && Math.hypot(f.x - k.hx, f.z - k.hz) < 5.2 && M.t > 1 && Math.abs((k.y ?? 0) - ortY()) < 1.5) { k.dur = 'gel'; yay({ tip: 'o', o: 'miyav', ad: k.ad }); }
       } else if (k.dur === 'gel') {
         // akvaryumun en yakın kenarına koş
         const [lx, lz] = yerelNok(k.x, k.z);
@@ -503,9 +573,9 @@ const Motor = (() => {
         m.aci += dt * 0.6;
         const tx = m.cx + Math.cos(m.aci) * 4.5, tz = m.cz + Math.sin(m.aci) * 4.5;
         m.yaw = Math.atan2(tx - m.x, tz - m.z);
-        m.x += (tx - m.x) * Math.min(1, dt * 2); m.z += (tz - m.z) * Math.min(1, dt * 2); m.y += (6 - m.y) * Math.min(1, dt);
+        m.x += (tx - m.x) * Math.min(1, dt * 2); m.z += (tz - m.z) * Math.min(1, dt * 2); m.y += (m.taban - m.y) * Math.min(1, dt);
         m.T -= dt;
-        if (m.T <= 0 && Math.hypot(f.x - m.cx, f.z - m.cz) < 13 && M.t > 2) { m.dur = 'dal'; yay({ tip: 'o', o: 'marti' }); }
+        if (m.T <= 0 && Math.hypot(f.x - m.cx, f.z - m.cz) < (katli() ? 8 : 13) && M.t > 2 && Math.abs(m.taban - 6 - ortY()) < 2.5) { m.dur = 'dal'; yay({ tip: 'o', o: 'marti' }); }
         else if (m.T <= 0) m.T = 2;
       } else if (m.dur === 'dal') {
         const hx = f.x, hy = M.tank.yc + 0.6, hz = f.z;
@@ -515,10 +585,10 @@ const Motor = (() => {
         if (L < 0.7) {
           const canli = M.baliklar.filter(b => !b.d);
           let kapti = null;
-          if (canli.length && Math.random() < 0.5) { kapti = canli[Math.floor(Math.random() * canli.length)]; kapti.d = 2; kapti.can = 0; }
+          if (canli.length && Math.random() < (katli() ? 0.35 : 0.5)) { kapti = canli[Math.floor(Math.random() * canli.length)]; kapti.d = 2; kapti.can = 0; }
           M.sl.vx += rnd(-0.8, 0.8); M.sl.vz += rnd(-0.8, 0.8);
           yay({ tip: 'o', o: 'martiKapti', kapti: kapti?.ad || null });
-          m.dur = 'kac'; m.T = 4;
+          m.dur = 'kac'; m.T = katli() ? 9 : 4;
         }
       } else if (m.dur === 'kac') {
         m.T -= dt; m.y += dt * 2.5;
@@ -554,19 +624,22 @@ const Motor = (() => {
   }
 
   // ---------- Kırılma / bitiş ----------
-  function kirildi(neden) {
+  function kirildi(neden, dusen = -1) {
     if (M.faz !== 'oyun') return;
-    M.faz = 'kirik'; M.fazT = 0;
+    M.faz = 'kirik'; M.fazT = 0; M.dusen = dusen;
+    if (M.t > 0) M.gecen += M.t;
     M.baliklar.forEach(b => { if (!b.d) { b.d = 1; b.can = 0; } });
-    yay({ tip: 'o', o: 'kirildi', neden, x: r2(M.f.x), z: r2(M.f.z), y: r2(M.tank.yc), yaw: r2(M.f.yaw) });
+    yay({ tip: 'o', o: 'kirildi', neden, dusen, kontrol: M.kontrolKayit ? M.kontrolKayit.ad : null, x: r2(M.f.x), z: r2(M.f.z), y: r2(M.tank.yc), yaw: r2(M.f.yaw) });
   }
   function bitti() {
     M.faz = 'bitti'; M.fazT = 0;
     const canli = M.baliklar.filter(b => !b.d).length, bas = M.basKayit.baliklar.filter(b => !b.d).length;
-    const yildiz = canli === 0 ? 0 : canli >= bas && canli === BALIKLAR.length ? 3 : canli >= Math.ceil(BALIKLAR.length / 2) ? 2 : 1;
-    const sonuc = { no: M.no, canli, yildiz, sure: Math.round(M.t), su: r2(M.su) };
+    const N = M.baliklar.length;
+    let yildiz = canli === 0 ? 0 : canli >= bas && canli === N ? 3 : canli >= Math.ceil(N / 2) ? 2 : 1;
+    if (M.sv.kap === 'tepsi') yildiz = canli === 0 ? 0 : canli === N && M.su >= 0.45 ? 3 : canli >= 6 ? 2 : 1;
+    const sonuc = { no: M.no, canli, toplam: N, yildiz, sure: Math.round(M.gecen + M.t), su: r2(M.su) };
     M.sonuclar.push(sonuc);
-    const sonBolum = !M.ayar.tam || M.no >= D.SAYI;
+    const sonBolum = !M.ayar.tam || M.no >= D.SAYI || M.sv.mod === 'insaat';
     yay({ tip: 'o', o: 'bitti', ...sonuc, tam: M.ayar.tam, sonBolum, sonuclar: M.sonuclar, baliklar: M.baliklar.map(b => b.d) });
   }
 
@@ -576,12 +649,20 @@ const Motor = (() => {
     const f = M.f;
     if (M.faz === 'kirik') {
       M.fazT += dt;
+      // iskeleden düşen taşıyıcı aşağı düşer
+      if (M.dusen >= 0) {
+        const s = M.slot[M.dusen];
+        const yer = D.zemin(M.sv, s.px, s.pz, M.t, s.y - 1.0);
+        const taban = yer !== null && yer < s.y - 0.3 ? yer : (D.dusmeBolge(M.sv, s.px, s.pz)?.tur === 'kenar' || yer === null ? 0 : yer);
+        if (s.y > taban) { s.dusV += 9.8 * dt; s.y = Math.max(taban, s.y - s.dusV * dt); }
+        s.stun = 1;
+      }
       if (M.fazT > 5) seviyeBaslat(M.no, true);
       return;
     }
     if (M.faz === 'bitti') {
       M.fazT += dt;
-      if (M.ayar.tam && M.no < D.SAYI && M.fazT > 6) seviyeBaslat(M.no + 1, false);
+      if (M.ayar.tam && M.no < D.SAYI && M.sv.mod !== 'insaat' && M.fazT > 6) seviyeBaslat(M.no + 1, false);
       return;
     }
     if (M.faz !== 'oyun') return;
@@ -600,7 +681,7 @@ const Motor = (() => {
     // tabanı yere sürtüyor mu?
     let surt = false;
     for (const [tx, tz, lx, lz] of tankNoktalari(f.x, f.z, f.yaw)) {
-      const g = D.zemin(M.sv, tx, tz, M.t);
+      const g = D.zemin(M.sv, tx, tz, M.t, katli() ? tabanY(lx, lz) : undefined);
       if (g !== null && g > tabanY(lx, lz) + 0.04) { surt = true; break; }
     }
     if (surt) { M.surtT += dt; if (M.surtT > 0.5) { M.surtT = 0; hasarVer(5, 'surttu'); } } else M.surtT = Math.max(0, M.surtT - dt);
@@ -610,17 +691,55 @@ const Motor = (() => {
     // taşıyıcıların yarısından çoğu sendelerse akvaryum düşer
     const sendeleyen = M.slot.filter(s => s.stun > 0).length;
     if (M.slot.length > 1 && sendeleyen >= Math.max(2, Math.ceil(M.slot.length * 0.75))) return kirildi('Herkes aynı anda sendeledi, akvaryum düştü!');
+    // iskeleden düşme: bir taşıyıcı korkuluksuz kenarın dışına ya da eksik tahtaya basarsa
+    if (M.sv.dus.length) {
+      for (let i = 0; i < M.slot.length; i++) {
+        const s = M.slot[i], B = D.dusmeBolge(M.sv, s.px, s.pz, s.y);
+        if (B) return kirildi(`${M.oyuncular[i].ad} ${B.tur === 'delik' ? 'iskeledeki boşluğa' : 'iskeleden aşağı'} düştü!`, i);
+      }
+    }
     // bütün balıklar öldüyse bölüm baştan
     if (M.baliklar.every(b => b.d) && M.faz === 'oyun') {
-      M.faz = 'kirik'; M.fazT = 1;
-      yay({ tip: 'o', o: 'hepsiGitti' });
+      M.faz = 'kirik'; M.fazT = 1; if (M.t > 0) M.gecen += M.t;
+      yay({ tip: 'o', o: 'hepsiGitti', kontrol: M.kontrolKayit ? M.kontrolKayit.ad : null });
       return;
+    }
+    if (katli()) {
+      const oy = ortY();
+      // rüzgâr: sakin → uyarı → eser
+      const rzY = ruzgarYonu(), R = M.rz;
+      R.T -= dt;
+      if (R.faz === 'sakin') { R.g = 0; if (R.T <= 0) { if (rzY) { R.faz = 'uyari'; R.T = 1.4; R.yon = rzY; yay({ tip: 'o', o: 'ruzgar' }); } else R.T = 1; } }
+      else if (R.faz === 'uyari') { if (R.T <= 0) { R.faz = 'esiyor'; R.T = 2.6; } }
+      else if (R.faz === 'esiyor') {
+        R.g = Math.sin(Math.max(0, 2.6 - R.T) / 2.6 * Math.PI);
+        M.sl.vx += R.yon[0] * R.g * dt * 1.2; M.sl.vz += R.yon[1] * R.g * dt * 1.2;
+        if (R.T <= 0) { R.faz = 'sakin'; R.T = rnd(6, 10); R.g = 0; }
+      }
+      // kat sahanlıkları: geçince kaydet
+      const K = M.sv.kontrol[M.kontrolNo + 1];
+      if (K && Math.abs(oy - K.y) < 1.2) {
+        const yb = D.yolBul(M.sv, f.x, f.z, oy);
+        if (yb.s >= K.s - 0.4 && yb.d < 3) {
+          M.kontrolNo++;
+          M.kontrolKayit = { ad: K.ad, x: K.x, z: K.z, yaw: K.yaw, y: K.y, baliklar: M.baliklar.map(b => ({ ...b })), su: M.su };
+          yay({ tip: 'o', o: 'kontrol', ad: K.ad, no: M.kontrolNo, toplam: M.sv.kontrol.length });
+        }
+      }
     }
     // bitiş
     const B = M.sv.bitis;
-    if (B && Math.hypot(f.x - B.x, f.z - B.z) < B.r) bitti();
+    if (B && Math.hypot(f.x - B.x, f.z - B.z) < B.r && (B.y === undefined || Math.abs(ortY() - B.y) < 1.2)) bitti();
   }
 
+  function kenarYakin(s) {
+    if (!M.sv.dus.length || s.px === undefined) return false;
+    for (const B of M.sv.dus) {
+      if (s.y < B.ya - 0.7 || s.y > B.yb + 0.7) continue;
+      if (Math.hypot(Math.max(B.x0 - s.px, 0, s.px - B.x1), Math.max(B.z0 - s.pz, 0, s.pz - B.z1)) < 0.55) return true;
+    }
+    return false;
+  }
   // ---------- Görüntü özeti (ağdan gönderilir) ----------
   function ozet() {
     if (!M) return null;
@@ -629,7 +748,8 @@ const Motor = (() => {
       f: [r3(M.f.x), r3(M.f.z), r3(M.f.yaw), r2(M.f.hiz)],
       k: [r3(M.tank.yc), r3(M.tank.pitch), r3(M.tank.roll)],
       su: r3(M.su), sl: [r3(M.sl.x), r3(M.sl.z)], sag: Math.round(M.sag),
-      o: M.slot.map(s => [r3(s.y), r2(s.lift), s.stun > 0 ? 1 : 0]),
+      o: M.slot.map(s => [r3(s.y), r2(s.lift), s.stun > 0 ? 1 : 0, kenarYakin(s) ? 1 : 0]),
+      rz: M.rz ? (M.rz.faz === 'esiyor' ? 2 : M.rz.faz === 'uyari' ? 1 : 0) : 0, kn: M.kontrolNo ?? -1,
       b: M.baliklar.map(b => [Math.round(b.can * 100), b.d]),
       m: M.hare.map(h => [r2(h.x), r2(h.z), r2(h.yaw), h.dur > 0 || h.bekle > 0 ? 0 : 1]),
       ke: M.kedi.map(k => [r2(k.x), r2(k.z), r2(k.yaw), k.dur]),
@@ -640,7 +760,7 @@ const Motor = (() => {
   }
 
   return {
-    TANK, KOL, TUTAMAK, KALDIR, SU_DERIN, BALIKLAR, SLOTLAR, DUSME_ACI,
+    TANK, KOL, TUTAMAK, KALDIR, SU_DERIN, BALIKLAR, BARDAKLAR, KAPLAR, SLOTLAR, DUSME_ACI,
     baslat, durdur, tik, girdi, cikis, ozet, _hata: (x, z, y) => konumHatasi(x, z, y),
     sonrakiBolum() { if (M && M.faz === 'bitti' && M.no < D.SAYI) { M.ayar.bolum = M.no + 1; M.sonuclar = []; seviyeBaslat(M.no + 1, false); } },
     get durum() { return M; },

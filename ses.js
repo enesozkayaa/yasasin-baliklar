@@ -43,11 +43,27 @@ const Ses = (() => {
     return { g, fl };
   }
   const ayarla = (d, v, f) => { if (!d || !ctx) return; d.g.gain.setTargetAtTime(v, ctx.currentTime, 0.12); if (f) d.fl.frequency.setTargetAtTime(f, ctx.currentTime, 0.2); };
-  const ORTAM = { dukkan: [0.05, 300], yokus: [0.02, 900], vapur: [0.07, 500], carsi: [0.05, 650], apartman: [0.015, 250] };
+  const ORTAM = { dukkan: [0.05, 300], yokus: [0.02, 900], vapur: [0.07, 500], carsi: [0.05, 650], apartman: [0.015, 250], insaat: [0.06, 180] };
+  // şantiye: arada çekiç, matkap, geri vites bip
+  let santiyeZ = null;
+  function santiye(acik2) {
+    clearInterval(santiyeZ); santiyeZ = null;
+    if (!acik2) return;
+    santiyeZ = setInterval(() => {
+      const r = Math.random();
+      if (r < 0.35) for (let i = 0; i < 3 + (Math.random() * 3 | 0); i++) gurultu(0.06, 0.05, 2200, 'bandpass', i * 0.32, 3);
+      else if (r < 0.5) gurultu(1.2, 0.03, 900, 'bandpass', 0, 6, 1300);
+      else if (r < 0.6) for (let i = 0; i < 4; i++) ton(1050, 0.25, 'square', 0.015, null, i * 0.5);
+    }, 2600);
+  }
 
   return {
     baslat, degistir, get acik() { return acik; },
-    ortam(tema) { const o = ORTAM[tema]; if (o) ayarla(ortam, o[0], o[1]); else ayarla(ortam, 0); },
+    ortam(tema) { const o = ORTAM[tema]; if (o) ayarla(ortam, o[0], o[1]); else ayarla(ortam, 0); santiye(tema === 'insaat'); },
+    bardak() { [2900, 3700, 2400].forEach((f, i) => ton(f, 0.25, 'sine', 0.08, null, i * 0.06)); gurultu(0.25, 0.2, 5000, 'highpass', 0.12, 0.7); },
+    ruzgar() { gurultu(2.2, 0.18, 400, 'bandpass', 0, 1.2, 1100, 0.6); },
+    kayit() { [784, 988, 1175, 1568].forEach((f, i) => ton(f, 0.25, 'triangle', 0.12, null, i * 0.09)); },
+    dusme() { ton(900, 0.9, 'sine', 0.12, 200); gurultu(0.3, 0.4, 300, 'lowpass', 0.85); },
     calkala(v) { ayarla(calkala, Math.min(0.25, v * 0.5), 500 + v * 900); },
     dolum(v) { ayarla(dolum, v ? 0.12 : 0); },
     adim(k = 1) { gurultu(0.05, 0.05 * k, 600 + Math.random() * 400, 'bandpass', 0, 1.5); },
